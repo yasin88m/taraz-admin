@@ -3,12 +3,16 @@
   const sb = (cfg && window.supabase) ? window.supabase.createClient(cfg.url, cfg.publishableKey) : null;
   let isLoadingOverview = false;
   let isSigningIn = false;
+  let toastTimer = null;
 
   const state = {
     users: [],
     waitlist: [],
     releases: [],
     stats: {},
+    statusFilter: 'ALL',
+    pendingDeleteUserId: null,
+    pendingResetEmail: '',
   };
 
   const els = {
@@ -22,28 +26,34 @@
     currentAdminEmail: document.getElementById('currentAdminEmail'),
     refreshBtn: document.getElementById('refreshOverviewBtn'),
     signOutBtn: document.getElementById('adminSignOutBtn'),
-    notice: document.getElementById('globalNotice'),
+    toast: document.getElementById('adminToast'),
     searchInput: document.getElementById('userSearchInput'),
-    statusFilter: document.getElementById('userStatusFilter'),
+    filterChips: document.getElementById('userFilterChips'),
     usersBody: document.getElementById('usersTableBody'),
     waitlistBody: document.getElementById('waitlistTableBody'),
     releasesGrid: document.getElementById('releasesGrid'),
-    userModal: document.getElementById('userEditModal'),
-    closeModalBtn: document.getElementById('closeUserModal'),
+    userEditModal: document.getElementById('userEditModal'),
+    resetPasswordModal: document.getElementById('resetPasswordModal'),
+    deleteUserModal: document.getElementById('deleteUserModal'),
     editForm: document.getElementById('editUserForm'),
     editStatus: document.getElementById('editAccountStatus'),
     suspendHoursWrap: document.getElementById('suspendHoursWrap'),
-    resetPasswordBtn: document.getElementById('resetPasswordBtn'),
-    deleteUserBtn: document.getElementById('deleteUserBtn'),
+    generateResetBtn: document.getElementById('generateResetBtn'),
+    copyRecoveryBtn: document.getElementById('copyRecoveryBtn'),
+    confirmDeleteUserBtn: document.getElementById('confirmDeleteUserBtn'),
     recoveryBox: document.getElementById('recoveryLinkBox'),
     recoveryInput: document.getElementById('recoveryLinkInput'),
   };
 
-  function showNotice(msg, type = 'info') {
-    if (!els.notice) return;
-    els.notice.textContent = msg;
-    els.notice.className = `alert ${type === 'error' ? 'error' : type === 'success' ? 'success' : ''}`;
-    els.notice.hidden = false;
+  function showToast(msg, type = 'info') {
+    if (!els.toast) return;
+    clearTimeout(toastTimer);
+    els.toast.textContent = msg;
+    els.toast.className = 'toast ' + (type === 'error' ? 'error' : type === 'success' ? 'success' : '');
+    els.toast.hidden = false;
+    toastTimer = setTimeout(() => {
+      els.toast.hidden = true;
+    }, 4000);
   }
 
   function formatFaDate(iso) {
@@ -70,9 +80,7 @@
   }
 
   async function callAdminApi(payload) {
-    const { data, error } = await sb.functions.invoke(cfg.adminFunctionName, {
-      body: payload,
-    });
+    const { data, error } = await sb.functions.invoke(cfg.adminFunctionName, { body: payload });
     if (error) {
       let msg = error.message || 'خطا در ارتباط با سرور';
       try {
@@ -95,6 +103,8 @@
     document.getElementById('kpiTotalTx').textContent = String(s.totalTransactions ?? 0);
     document.getElementById('kpiTotalCards').textContent = String(s.totalCards ?? 0);
     document.getElementById('kpiPendingWaitlist').textContent = String(s.pendingWaitlist ?? 0);
+    document.getElementById('tabCountUsers').textContent = String(state.users.length);
+    document.getElementById('tabCountWaitlist').textContent = String(state.waitlist.length);
   }
 
   function statusBadge(status) {
@@ -105,7 +115,7 @@
 
   function renderUsers() {
     const query = (els.searchInput?.value || '').trim().toLowerCase();
-    const filter = els.statusFilter?.value || 'ALL';
+    const filter = state.statusFilter || 'ALL';
 
     const filtered = state.users.filter((u) => {
       if (filter !== 'ALL' && u.account_status !== filter) return false;
@@ -139,14 +149,24 @@
         <td>${u.cards_count} کارت • ${u.transactions_count} تراکنش • ${u.obligations_count} تعهد</td>
         <td>${formatFaDate(u.last_sign_in_at)}</td>
         <td>
-          <button type="button" class="btn btn-outline btn-sm edit-user-btn" data-user-id="${escapeHtml(u.id)}">مدیریت</button>
+          <div class="row-actions">
+            <button type="button" class="btn btn-outline btn-sm action-edit-btn" data-user-id="${escapeHtml(u.id)}">ویرایش</button>
+            <button type="button" class="btn btn-outline btn-sm action-reset-btn" data-user-id="${escapeHtml(u.id)}">بازیابی رمز</button>
+            <button type="button" class="btn btn-danger-soft btn-sm action-delete-btn" data-user-id="${escapeHtml(u.id)}">حذف</button>
+          </div>
         </td>
       </tr>`
       )
       .join('');
 
-    els.usersBody.querySelectorAll('.edit-user-btn').forEach((btn) => {
-      btn.addEventListener('click', () => openUserModal(btn.dataset.userId));
+    els.usersBody.querySelectorAll('.action-edit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openEditModal(btn.dataset.userId));
+    });
+    els.usersBody.querySelectorAll('.action-reset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openResetModal(btn.dataset.userId));
+    });
+    els.usersBody.querySelectorAll('.action-delete-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openDeleteModal(btn.dataset.userId));
     });
   }
 
@@ -183,10 +203,10 @@
       sel.addEventListener('change', async () => {
         try {
           await callAdminApi({ action: 'update_waitlist', id: sel.dataset.id, status: sel.value });
-          showNotice('وضعیت درخواست به‌روزرسانی شد.', 'success');
+          showToast('وضعیت درخواست به‌روزرسانی شد.', 'success');
           await loadOverview();
         } catch (err) {
-          showNotice(err.message, 'error');
+          showToast(err.message, 'error');
         }
       });
     });
@@ -196,10 +216,10 @@
         if (!confirm('این پیام حذف شود؟')) return;
         try {
           await callAdminApi({ action: 'update_waitlist', id: btn.dataset.id, delete: true });
-          showNotice('پیام حذف شد.', 'success');
+          showToast('پیام حذف شد.', 'success');
           await loadOverview();
         } catch (err) {
-          showNotice(err.message, 'error');
+          showToast(err.message, 'error');
         }
       });
     });
@@ -213,7 +233,7 @@
       .map((arch) => {
         const rel = byArch.get(arch) || { version: '10.2.5', arch, download_url: '', is_ready: false, release_notes: '' };
         return `
-        <form class="release-card release-form" data-arch="${escapeHtml(arch)}">
+        <form class="release-card release-form" data-arch="${escapeHtml(arch)}" onsubmit="return false;">
           <h3>نسخه ${arch === 'arm64-v8a' ? '۶۴ بیتی (arm64-v8a)' : '۳۲ بیتی (armeabi-v7a)'}</h3>
           <div class="stack-form">
             <label class="field">
@@ -221,7 +241,7 @@
               <input type="text" name="version" value="${escapeHtml(rel.version)}" required />
             </label>
             <label class="field">
-              <span>لینک مستقیم دانلود APK</span>
+              <span>لینک مستقیم دانلود</span>
               <input type="url" name="download_url" dir="ltr" value="${escapeHtml(rel.download_url)}" placeholder="https://..." />
             </label>
             <label class="field">
@@ -252,16 +272,16 @@
             is_ready: form.querySelector('input[name="is_ready"]').checked,
             is_current: true,
           });
-          showNotice('اطلاعات نسخه در سایت اصلی به‌روزرسانی شد.', 'success');
+          showToast('اطلاعات نسخه در سایت اصلی به‌روزرسانی شد.', 'success');
           await loadOverview();
         } catch (err) {
-          showNotice(err.message, 'error');
+          showToast(err.message, 'error');
         }
       });
     });
   }
 
-  function openUserModal(userId) {
+  function openEditModal(userId) {
     const user = state.users.find((u) => u.id === userId);
     if (!user) return;
     document.getElementById('editUserId').value = user.id;
@@ -271,10 +291,30 @@
     document.getElementById('editCurrencyView').value = user.currency_view || 'TOMAN';
     document.getElementById('editAdminNote').value = user.admin_note || '';
     els.suspendHoursWrap.hidden = user.account_status !== 'SUSPENDED';
+    els.userEditModal.hidden = false;
+  }
+
+  function openResetModal(userId) {
+    const user = state.users.find((u) => u.id === userId);
+    if (!user) return;
+    if (!user.email) {
+      showToast('این کاربر ایمیل ثبت‌شده ندارد.', 'error');
+      return;
+    }
+    state.pendingResetEmail = user.email;
+    document.getElementById('resetUserEmailText').textContent = `کاربر: ${user.display_name || 'بدون نام'} (${user.email})`;
     els.recoveryBox.hidden = true;
     els.recoveryInput.value = '';
-    els.resetPasswordBtn.dataset.email = user.email || '';
-    els.userModal.hidden = false;
+    els.resetPasswordModal.hidden = false;
+  }
+
+  function openDeleteModal(userId) {
+    const user = state.users.find((u) => u.id === userId);
+    if (!user) return;
+    state.pendingDeleteUserId = user.id;
+    document.getElementById('deleteUserTargetBox').innerHTML =
+      `<strong>${escapeHtml(user.display_name || 'بدون نام')}</strong><br><span dir="ltr">${escapeHtml(user.email || user.phone || user.id)}</span>`;
+    els.deleteUserModal.hidden = false;
   }
 
   async function loadOverview() {
@@ -295,12 +335,12 @@
       renderWaitlist();
       renderReleases();
     } catch (err) {
-      showNotice(err.message, 'error');
+      showToast(err.message, 'error');
     } finally {
       isLoadingOverview = false;
       if (els.refreshBtn) {
         els.refreshBtn.disabled = false;
-        els.refreshBtn.textContent = 'به‌روزرسانی داده‌ها';
+        els.refreshBtn.textContent = 'به‌روزرسانی';
       }
     }
   }
@@ -327,7 +367,7 @@
       if (user.app_metadata?.role !== 'admin') {
         els.authGate.hidden = false;
         els.dashboard.hidden = true;
-        els.authError.textContent = 'این حساب دسترسی مدیریت (admin) ندارد. لطفاً با حساب مدیر وارد شوید یا نقش admin را روی این کاربر تنظیم کنید.';
+        els.authError.textContent = 'این حساب دسترسی مدیریت (admin) ندارد. لطفاً با حساب مدیر وارد شوید.';
         els.authError.hidden = false;
         els.notAllowedActions.hidden = false;
         return;
@@ -347,7 +387,6 @@
     }
   }
 
-  // Event listeners
   els.loginForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!sb) {
@@ -396,7 +435,15 @@
 
   els.refreshBtn?.addEventListener('click', loadOverview);
   els.searchInput?.addEventListener('input', renderUsers);
-  els.statusFilter?.addEventListener('change', renderUsers);
+
+  els.filterChips?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    els.filterChips.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
+    chip.classList.add('active');
+    state.statusFilter = chip.dataset.status || 'ALL';
+    renderUsers();
+  });
 
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -409,10 +456,19 @@
     });
   });
 
-  els.closeModalBtn?.addEventListener('click', () => { els.userModal.hidden = true; });
-  els.userModal?.addEventListener('click', (e) => {
-    if (e.target === els.userModal) els.userModal.hidden = true;
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = document.getElementById(btn.dataset.closeModal);
+      if (m) m.hidden = true;
+    });
   });
+
+  [els.userEditModal, els.resetPasswordModal, els.deleteUserModal].forEach((modal) => {
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
+  });
+
   els.editStatus?.addEventListener('change', () => {
     els.suspendHoursWrap.hidden = els.editStatus.value !== 'SUSPENDED';
   });
@@ -420,6 +476,8 @@
   els.editForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const userId = document.getElementById('editUserId').value;
+    const saveBtn = document.getElementById('saveUserBtn');
+    if (saveBtn) saveBtn.disabled = true;
     try {
       await callAdminApi({
         action: 'update_user',
@@ -430,37 +488,54 @@
         admin_note: document.getElementById('editAdminNote').value,
         ban_hours: Number(document.getElementById('editBanHours').value || 720),
       });
-      els.userModal.hidden = true;
-      showNotice('وضعیت و اطلاعات کاربر با موفقیت ذخیره شد.', 'success');
+      els.userEditModal.hidden = true;
+      showToast('اطلاعات و وضعیت کاربر ذخیره شد.', 'success');
       await loadOverview();
     } catch (err) {
-      showNotice(err.message, 'error');
+      showToast(err.message, 'error');
+    } finally {
+      if (saveBtn) saveBtn.disabled = false;
     }
   });
 
-  els.resetPasswordBtn?.addEventListener('click', async () => {
-    const email = els.resetPasswordBtn.dataset.email;
-    if (!email) return showNotice('این کاربر ایمیل ندارد.', 'error');
+  els.generateResetBtn?.addEventListener('click', async () => {
+    if (!state.pendingResetEmail) return;
+    els.generateResetBtn.disabled = true;
     try {
-      const res = await callAdminApi({ action: 'reset_password_link', email });
+      const res = await callAdminApi({ action: 'reset_password_link', email: state.pendingResetEmail });
       els.recoveryInput.value = res.action_link || '';
       els.recoveryBox.hidden = false;
-      showNotice('لینک بازیابی رمز عبور ساخته شد.', 'success');
+      showToast('لینک بازیابی رمز عبور ساخته شد.', 'success');
     } catch (err) {
-      showNotice(err.message, 'error');
+      showToast(err.message, 'error');
+    } finally {
+      els.generateResetBtn.disabled = false;
     }
   });
 
-  els.deleteUserBtn?.addEventListener('click', async () => {
-    const userId = document.getElementById('editUserId').value;
-    if (!confirm('آیا از حذف کامل این کاربر و تمام داده‌های ابری او مطمئن هستید؟ این عمل قابل بازگشت نیست.')) return;
+  els.copyRecoveryBtn?.addEventListener('click', async () => {
     try {
-      await callAdminApi({ action: 'delete_user', userId });
-      els.userModal.hidden = true;
-      showNotice('کاربر حذف شد.', 'success');
+      await navigator.clipboard.writeText(els.recoveryInput.value);
+      showToast('لینک کپی شد.', 'success');
+    } catch {
+      els.recoveryInput.select();
+      showToast('لینک انتخاب شد؛ با Ctrl+C کپی کنید.', 'info');
+    }
+  });
+
+  els.confirmDeleteUserBtn?.addEventListener('click', async () => {
+    if (!state.pendingDeleteUserId) return;
+    els.confirmDeleteUserBtn.disabled = true;
+    try {
+      await callAdminApi({ action: 'delete_user', userId: state.pendingDeleteUserId });
+      els.deleteUserModal.hidden = true;
+      state.pendingDeleteUserId = null;
+      showToast('کاربر به‌طور کامل حذف شد.', 'success');
       await loadOverview();
     } catch (err) {
-      showNotice(err.message, 'error');
+      showToast(err.message, 'error');
+    } finally {
+      els.confirmDeleteUserBtn.disabled = false;
     }
   });
 

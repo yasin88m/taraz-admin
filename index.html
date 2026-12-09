@@ -3,11 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>پنل مدیریت کاربران تراز | سوپابیس</title>
+  <title>پنل مدیریت کاربران تراز</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="fonts/vazirmatn.css" />
   <link rel="stylesheet" href="admin.css" />
 </head>
 <body>
@@ -19,12 +17,12 @@
         <span>پنل مدیریت ابری تراز</span>
       </div>
       <h1>ورود مدیر سیستم</h1>
-      <p>برای مشاهده، بررسی و مدیریت وضعیت کاربران تراز در سوپابیس، با حساب مدیر وارد شوید.</p>
+      <p>برای مشاهده و مدیریت وضعیت کاربران تراز، با حساب مدیر وارد شوید.</p>
 
       <form id="adminLoginForm" class="stack-form" onsubmit="return false;">
         <label class="field">
           <span>ایمیل مدیر</span>
-          <input type="email" id="adminEmail" required placeholder="admin@taraz.ir" autocomplete="email" />
+          <input type="email" id="adminEmail" required placeholder="admin@tarazfinance.ir" autocomplete="email" />
         </label>
         <label class="field">
           <span>رمز عبور</span>
@@ -48,11 +46,11 @@
           <div class="logo-mark">ت</div>
           <div>
             <strong>پنل مدیریت تراز</strong>
-            <small>متصل به Supabase • <span id="currentAdminEmail"></span></small>
+            <small id="currentAdminEmail"></small>
           </div>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn btn-outline" id="refreshOverviewBtn">به‌روزرسانی داده‌ها</button>
+          <button type="button" class="btn btn-ghost-light" id="refreshOverviewBtn">به‌روزرسانی</button>
           <button type="button" class="btn btn-danger-soft" id="adminSignOutBtn">خروج</button>
         </div>
       </div>
@@ -74,38 +72,36 @@
           <strong class="text-red" id="kpiBlockedUsers">0</strong>
         </article>
         <article class="kpi-card">
-          <span>کل تراکنش‌های ابری</span>
+          <span>تراکنش‌های ابری</span>
           <strong id="kpiTotalTx">0</strong>
         </article>
         <article class="kpi-card">
-          <span>کل کارت‌ها</span>
+          <span>کارت‌ها</span>
           <strong id="kpiTotalCards">0</strong>
         </article>
         <article class="kpi-card">
-          <span>پیام‌ها / انتظار جدید</span>
+          <span>پیام‌های جدید</span>
           <strong class="text-blue" id="kpiPendingWaitlist">0</strong>
         </article>
       </section>
 
       <!-- تب‌ها -->
       <nav class="tabs" aria-label="بخش‌های پنل">
-        <button type="button" class="tab-btn active" data-tab="users">مدیریت کاربران</button>
-        <button type="button" class="tab-btn" data-tab="waitlist">لیست انتظار و پیام‌ها</button>
+        <button type="button" class="tab-btn active" data-tab="users">مدیریت کاربران <span class="tab-count" id="tabCountUsers">0</span></button>
+        <button type="button" class="tab-btn" data-tab="waitlist">لیست انتظار و پیام‌ها <span class="tab-count" id="tabCountWaitlist">0</span></button>
         <button type="button" class="tab-btn" data-tab="releases">نسخه‌ها و لینک دانلود</button>
       </nav>
-
-      <div class="alert" id="globalNotice" hidden></div>
 
       <!-- تب کاربران -->
       <section class="panel" id="tab-users">
         <div class="panel-toolbar">
           <input type="search" id="userSearchInput" class="search-input" placeholder="جستجو بر اساس نام، ایمیل، موبایل یا شناسه..." />
-          <select id="userStatusFilter" class="select-input">
-            <option value="ALL">همه وضعیت‌ها</option>
-            <option value="ACTIVE">فعال</option>
-            <option value="SUSPENDED">تعلیق موقت</option>
-            <option value="BANNED">مسدود شده</option>
-          </select>
+          <div class="filter-chips" id="userFilterChips" role="group" aria-label="فیلتر وضعیت">
+            <button type="button" class="chip active" data-status="ALL">همه</button>
+            <button type="button" class="chip" data-status="ACTIVE">فعال</button>
+            <button type="button" class="chip" data-status="SUSPENDED">تعلیق</button>
+            <button type="button" class="chip" data-status="BANNED">مسدود</button>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -156,11 +152,12 @@
     </main>
   </div>
 
-  <!-- مودال ویرایش و مدیریت کاربر -->
+  <!-- ۱. مودال مجزا: ویرایش اطلاعات و وضعیت کاربر -->
   <div class="modal-backdrop" id="userEditModal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editUserTitle">
-      <button type="button" class="modal-close" id="closeUserModal" aria-label="بستن">×</button>
-      <h2 id="editUserTitle">مدیریت کاربر</h2>
+      <button type="button" class="modal-close" data-close-modal="userEditModal" aria-label="بستن">×</button>
+      <span class="modal-kicker">ویرایش کاربر</span>
+      <h2 id="editUserTitle">ویرایش پروفایل و وضعیت</h2>
       <p class="modal-sub" id="editUserIdentity"></p>
 
       <form id="editUserForm" class="stack-form" onsubmit="return false;">
@@ -194,20 +191,50 @@
           <span>یادداشت مدیر (داخلی)</span>
           <textarea id="editAdminNote" rows="2" placeholder="علت تغییر وضعیت یا توضیحات..."></textarea>
         </label>
-
-        <div class="modal-actions-grid">
+        <div class="modal-footer-actions">
+          <button type="button" class="btn btn-outline" data-close-modal="userEditModal">انصراف</button>
           <button type="submit" class="btn btn-primary" id="saveUserBtn">ذخیره تغییرات</button>
-          <button type="button" class="btn btn-outline" id="resetPasswordBtn">ساخت لینک بازیابی رمز</button>
-          <button type="button" class="btn btn-danger" id="deleteUserBtn">حذف کامل کاربر</button>
-        </div>
-
-        <div class="recovery-box" id="recoveryLinkBox" hidden>
-          <span>لینک بازیابی رمز عبور:</span>
-          <input type="text" id="recoveryLinkInput" readonly />
         </div>
       </form>
     </div>
   </div>
+
+  <!-- ۲. مودال مجزا: ساخت لینک بازیابی رمز عبور -->
+  <div class="modal-backdrop" id="resetPasswordModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="resetModalTitle">
+      <button type="button" class="modal-close" data-close-modal="resetPasswordModal" aria-label="بستن">×</button>
+      <span class="modal-kicker">بازیابی رمز عبور</span>
+      <h2 id="resetModalTitle">ساخت لینک تغییر رمز</h2>
+      <p class="modal-sub" id="resetUserEmailText"></p>
+      <div class="stack-form">
+        <button type="button" class="btn btn-primary btn-full" id="generateResetBtn">ساخت لینک بازیابی یک‌بارمصرف</button>
+        <div class="recovery-box" id="recoveryLinkBox" hidden>
+          <span>لینک آماده است (برای کاربر ارسال کنید):</span>
+          <div class="copy-row">
+            <input type="text" id="recoveryLinkInput" readonly />
+            <button type="button" class="btn btn-outline btn-sm" id="copyRecoveryBtn">کپی</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ۳. مودال مجزا: تایید حذف کامل کاربر -->
+  <div class="modal-backdrop" id="deleteUserModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+      <button type="button" class="modal-close" data-close-modal="deleteUserModal" aria-label="بستن">×</button>
+      <span class="modal-kicker danger">عملیات غیرقابل بازگشت</span>
+      <h2 id="deleteModalTitle">حذف کامل کاربر</h2>
+      <p class="modal-sub">آیا مطمئن هستید که می‌خواهید حساب کاربر زیر و تمام اطلاعات ابری او را برای همیشه حذف کنید؟</p>
+      <div class="danger-target-box" id="deleteUserTargetBox"></div>
+      <div class="modal-footer-actions">
+        <button type="button" class="btn btn-outline" data-close-modal="deleteUserModal">انصراف</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteUserBtn">بله، کاربر حذف شود</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="adminToast" role="status" aria-live="polite" hidden></div>
 
   <script src="supabase.js" defer></script>
   <script src="config.js" defer></script>
