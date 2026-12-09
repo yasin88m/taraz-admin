@@ -9,6 +9,7 @@
     users: [],
     waitlist: [],
     releases: [],
+    announcements: [],
     stats: {},
     statusFilter: 'ALL',
     pendingDeleteUserId: null,
@@ -32,6 +33,11 @@
     usersBody: document.getElementById('usersTableBody'),
     waitlistBody: document.getElementById('waitlistTableBody'),
     releasesGrid: document.getElementById('releasesGrid'),
+    announcementsList: document.getElementById('announcementsList'),
+    announcementForm: document.getElementById('announcementForm'),
+    announcementFormTitle: document.getElementById('announcementFormTitle'),
+    saveAnnouncementBtn: document.getElementById('saveAnnouncementBtn'),
+    cancelAnnouncementEditBtn: document.getElementById('cancelAnnouncementEditBtn'),
     userEditModal: document.getElementById('userEditModal'),
     resetPasswordModal: document.getElementById('resetPasswordModal'),
     deleteUserModal: document.getElementById('deleteUserModal'),
@@ -105,6 +111,8 @@
     document.getElementById('kpiPendingWaitlist').textContent = String(s.pendingWaitlist ?? 0);
     document.getElementById('tabCountUsers').textContent = String(state.users.length);
     document.getElementById('tabCountWaitlist').textContent = String(state.waitlist.length);
+    const annCountEl = document.getElementById('tabCountAnnouncements');
+    if (annCountEl) annCountEl.textContent = String(state.announcements.length);
   }
 
   function statusBadge(status) {
@@ -226,15 +234,15 @@
   }
 
   function renderReleases() {
-    const arches = ['arm64-v8a', 'armeabi-v7a'];
+    const arches = ['arm64-v8a'];
     const byArch = new Map(state.releases.map((r) => [r.arch, r]));
 
     els.releasesGrid.innerHTML = arches
       .map((arch) => {
-        const rel = byArch.get(arch) || { version: '10.2.5', arch, download_url: '', is_ready: false, release_notes: '' };
+        const rel = byArch.get(arch) || { version: '1.0', arch, download_url: '', is_ready: false, release_notes: '' };
         return `
         <form class="release-card release-form" data-arch="${escapeHtml(arch)}" onsubmit="return false;">
-          <h3>نسخه ${arch === 'arm64-v8a' ? '۶۴ بیتی (arm64-v8a)' : '۳۲ بیتی (armeabi-v7a)'}</h3>
+          <h3>نسخه اندروید</h3>
           <div class="stack-form">
             <label class="field">
               <span>شماره نسخه</span>
@@ -252,7 +260,7 @@
               <input type="checkbox" name="is_ready" ${rel.is_ready ? 'checked' : ''} />
               <span>آماده دانلود عمومی در سایت اصلی</span>
             </label>
-            <button type="submit" class="btn btn-primary">ذخیره نسخه ${escapeHtml(arch)}</button>
+            <button type="submit" class="btn btn-primary">ذخیره نسخه اندروید</button>
           </div>
         </form>`;
       })
@@ -330,10 +338,12 @@
       state.users = data.users || [];
       state.waitlist = data.waitlist || [];
       state.releases = data.releases || [];
+      state.announcements = data.announcements || [];
       renderKpis();
       renderUsers();
       renderWaitlist();
       renderReleases();
+      renderAnnouncements();
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
@@ -450,8 +460,9 @@
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       const target = btn.dataset.tab;
-      ['users', 'waitlist', 'releases'].forEach((name) => {
-        document.getElementById(`tab-${name}`).hidden = name !== target;
+      ['users', 'waitlist', 'releases', 'announcements'].forEach((name) => {
+        const panel = document.getElementById(`tab-${name}`);
+        if (panel) panel.hidden = name !== target;
       });
     });
   });
@@ -536,6 +547,144 @@
       showToast(err.message, 'error');
     } finally {
       els.confirmDeleteUserBtn.disabled = false;
+    }
+  });
+
+  function announcementKindBadge(kind) {
+    if (kind === 'UPDATE') return '<span class="badge badge-update">نسخه جدید</span>';
+    if (kind === 'MAINTENANCE') return '<span class="badge badge-maintenance">اطلاعیه مهم</span>';
+    if (kind === 'TIP') return '<span class="badge badge-tip">راهنما</span>';
+    return '<span class="badge badge-news">خبر</span>';
+  }
+
+  function resetAnnouncementForm() {
+    document.getElementById('annId').value = '';
+    document.getElementById('annKind').value = 'NEWS';
+    document.getElementById('annTitle').value = '';
+    document.getElementById('annBody').value = '';
+    document.getElementById('annVersion').value = '';
+    document.getElementById('annUrl').value = '';
+    document.getElementById('annActive').checked = true;
+    if (els.announcementFormTitle) els.announcementFormTitle.textContent = 'انتشار اطلاعیه جدید';
+    if (els.saveAnnouncementBtn) els.saveAnnouncementBtn.textContent = 'انتشار اطلاعیه';
+    if (els.cancelAnnouncementEditBtn) els.cancelAnnouncementEditBtn.hidden = true;
+  }
+
+  function startEditAnnouncement(id) {
+    const item = state.announcements.find((a) => a.id === id);
+    if (!item) return;
+    document.getElementById('annId').value = item.id;
+    document.getElementById('annKind').value = item.kind || 'NEWS';
+    document.getElementById('annTitle').value = item.title || '';
+    document.getElementById('annBody').value = item.body || '';
+    document.getElementById('annVersion').value = item.version_name || '';
+    document.getElementById('annUrl').value = item.action_url || '';
+    document.getElementById('annActive').checked = Boolean(item.active);
+    if (els.announcementFormTitle) els.announcementFormTitle.textContent = 'ویرایش اطلاعیه';
+    if (els.saveAnnouncementBtn) els.saveAnnouncementBtn.textContent = 'ذخیره تغییرات اطلاعیه';
+    if (els.cancelAnnouncementEditBtn) els.cancelAnnouncementEditBtn.hidden = false;
+    els.announcementForm?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function renderAnnouncements() {
+    if (!els.announcementsList) return;
+    if (!state.announcements.length) {
+      els.announcementsList.innerHTML = '<div class="empty-cell">هنوز اطلاعیه‌ای ثبت نشده است. از فرم کنار می‌توانید اولین خبر یا اعلان نسخه جدید را منتشر کنید.</div>';
+      return;
+    }
+
+    els.announcementsList.innerHTML = state.announcements
+      .map(
+        (a) => `
+      <article class="announcement-card ${a.active ? '' : 'is-inactive'}">
+        <div class="announcement-card-head">
+          <div class="announcement-badges">
+            ${announcementKindBadge(a.kind)}
+            ${a.version_name ? `<span class="badge badge-muted" dir="ltr">v${escapeHtml(a.version_name)}</span>` : ''}
+            <span class="badge ${a.active ? 'badge-active' : 'badge-muted'}">${a.active ? 'فعال در اپ' : 'غیرفعال'}</span>
+          </div>
+          <span class="announcement-date">${formatFaDate(a.created_at)}</span>
+        </div>
+        <h4>${escapeHtml(a.title)}</h4>
+        <p>${escapeHtml(a.body)}</p>
+        <div class="announcement-card-footer">
+          <div>
+            ${a.action_url ? `<a class="announcement-link" href="${escapeHtml(a.action_url)}" target="_blank" rel="noopener">${escapeHtml(a.action_url)}</a>` : '<span class="announcement-date">بدون لینک خارجی</span>'}
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-outline btn-sm ann-toggle-btn" data-id="${escapeHtml(a.id)}" data-active="${a.active ? '1' : '0'}">${a.active ? 'غیرفعال کن' : 'فعال کن'}</button>
+            <button type="button" class="btn btn-outline btn-sm ann-edit-btn" data-id="${escapeHtml(a.id)}">ویرایش</button>
+            <button type="button" class="btn btn-danger-soft btn-sm ann-delete-btn" data-id="${escapeHtml(a.id)}">حذف</button>
+          </div>
+        </div>
+      </article>`
+      )
+      .join('');
+
+    els.announcementsList.querySelectorAll('.ann-toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextActive = btn.dataset.active !== '1';
+        try {
+          await callAdminApi({ action: 'toggle_announcement', id: btn.dataset.id, active: nextActive });
+          showToast(nextActive ? 'اطلاعیه فعال شد.' : 'اطلاعیه غیرفعال شد.', 'success');
+          await loadOverview();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    els.announcementsList.querySelectorAll('.ann-edit-btn').forEach((btn) => {
+      btn.addEventListener('click', () => startEditAnnouncement(btn.dataset.id));
+    });
+
+    els.announcementsList.querySelectorAll('.ann-delete-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('این اطلاعیه به‌طور کامل حذف شود؟')) return;
+        try {
+          await callAdminApi({ action: 'delete_announcement', id: btn.dataset.id });
+          if (document.getElementById('annId')?.value === btn.dataset.id) {
+            resetAnnouncementForm();
+          }
+          showToast('اطلاعیه حذف شد.', 'success');
+          await loadOverview();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+  }
+
+  els.cancelAnnouncementEditBtn?.addEventListener('click', resetAnnouncementForm);
+
+  els.announcementForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('annTitle').value.trim();
+    const bodyText = document.getElementById('annBody').value.trim();
+    if (!title || !bodyText) {
+      showToast('عنوان و متن اطلاعیه الزامی است.', 'error');
+      return;
+    }
+    if (els.saveAnnouncementBtn) els.saveAnnouncementBtn.disabled = true;
+    try {
+      await callAdminApi({
+        action: 'upsert_announcement',
+        id: document.getElementById('annId').value.trim(),
+        kind: document.getElementById('annKind').value,
+        title,
+        body: bodyText,
+        version_name: document.getElementById('annVersion').value.trim(),
+        action_url: document.getElementById('annUrl').value.trim(),
+        active: document.getElementById('annActive').checked,
+      });
+      const wasEdit = Boolean(document.getElementById('annId').value.trim());
+      resetAnnouncementForm();
+      showToast(wasEdit ? 'اطلاعیه ویرایش شد.' : 'اطلاعیه جدید منتشر شد.', 'success');
+      await loadOverview();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      if (els.saveAnnouncementBtn) els.saveAnnouncementBtn.disabled = false;
     }
   });
 

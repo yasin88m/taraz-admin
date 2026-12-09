@@ -90,6 +90,7 @@
         <button type="button" class="tab-btn active" data-tab="users">مدیریت کاربران <span class="tab-count" id="tabCountUsers">0</span></button>
         <button type="button" class="tab-btn" data-tab="waitlist">لیست انتظار و پیام‌ها <span class="tab-count" id="tabCountWaitlist">0</span></button>
         <button type="button" class="tab-btn" data-tab="releases">نسخه‌ها و لینک دانلود</button>
+        <button type="button" class="tab-btn" data-tab="announcements">اعلانات و خبرهای اپ <span class="tab-count" id="tabCountAnnouncements">0</span></button>
       </nav>
 
       <!-- تب کاربران -->
@@ -148,6 +149,71 @@
       <!-- تب نسخه‌های اپلیکیشن -->
       <section class="panel" id="tab-releases" hidden>
         <div class="releases-grid" id="releasesGrid"></div>
+      </section>
+
+      <!-- تب اعلانات و خبرهای اپ -->
+      <section class="panel" id="tab-announcements" hidden>
+        <div class="announcements-layout">
+          <form class="announcement-composer stack-form" id="announcementForm" onsubmit="return false;">
+            <div class="composer-header">
+              <div>
+                <h3 id="announcementFormTitle">انتشار اطلاعیه جدید</h3>
+                <p class="composer-sub">این پیام در بخش زنگوله اپلیکیشن تراز برای کاربران نمایش داده می‌شود.</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="cancelAnnouncementEditBtn" hidden>انصراف از ویرایش</button>
+            </div>
+
+            <input type="hidden" id="annId" />
+
+            <label class="field">
+              <span>نوع اطلاعیه</span>
+              <select id="annKind">
+                <option value="NEWS">خبر و اطلاع‌رسانی (NEWS)</option>
+                <option value="UPDATE">نسخه جدید اپلیکیشن (UPDATE)</option>
+                <option value="MAINTENANCE">اطلاعیه مهم / نگهداری (MAINTENANCE)</option>
+                <option value="TIP">نکته و راهنما (TIP)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>عنوان اطلاعیه</span>
+              <input type="text" id="annTitle" maxlength="120" required placeholder="مثلاً: نسخه جدید ۱۰.۱۲.۰ تراز منتشر شد" />
+            </label>
+
+            <label class="field">
+              <span>متن پیام</span>
+              <textarea id="annBody" rows="4" maxlength="1000" required placeholder="توضیحات کامل خبر، تغییرات نسخه جدید یا اطلاعیه..."></textarea>
+            </label>
+
+            <div class="two-col">
+              <label class="field">
+                <span>شماره نسخه (اختیاری)</span>
+                <input type="text" id="annVersion" dir="ltr" maxlength="32" placeholder="10.12.0" />
+              </label>
+              <label class="field">
+                <span>لینک دکمه (اختیاری - https)</span>
+                <input type="url" id="annUrl" dir="ltr" placeholder="https://tarazfinance.ir" />
+              </label>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="annActive" checked />
+              <span>نمایش فعال در اپلیکیشن</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-full" id="saveAnnouncementBtn">انتشار اطلاعیه</button>
+          </form>
+
+          <div class="announcement-list-wrap">
+            <div class="list-header">
+              <h3>اطلاعیه‌های ثبت‌شده</h3>
+              <span class="list-hint">اطلاعیه‌های فعال بلافاصله در زنگوله اپ دیده می‌شوند.</span>
+            </div>
+            <div class="announcement-list" id="announcementsList">
+              <div class="empty-cell">در حال بارگذاری...</div>
+            </div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
