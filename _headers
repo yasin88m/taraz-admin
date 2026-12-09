@@ -1,0 +1,8 @@
+/supabase.js
+  Cache-Control: public, max-age=604800, immutable
+
+/admin.css
+  Cache-Control: public, max-age=86400
+
+/admin.js
+  Cache-Control: public, max-age=86400

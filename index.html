@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>پنل مدیریت کاربران تراز | سوپابیس</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="admin.css" />
+</head>
+<body>
+  <!-- صفحه ورود مدیر -->
+  <main class="auth-gate" id="adminAuthGate">
+    <div class="auth-card">
+      <div class="brand-badge">
+        <span class="brand-dot"></span>
+        <span>پنل مدیریت ابری تراز</span>
+      </div>
+      <h1>ورود مدیر سیستم</h1>
+      <p>برای مشاهده، بررسی و مدیریت وضعیت کاربران تراز در سوپابیس، با حساب مدیر وارد شوید.</p>
+
+      <form id="adminLoginForm" class="stack-form">
+        <label class="field">
+          <span>ایمیل مدیر</span>
+          <input type="email" id="adminEmail" required placeholder="admin@taraz.ir" autocomplete="email" />
+        </label>
+        <label class="field">
+          <span>رمز عبور</span>
+          <input type="password" id="adminPassword" required placeholder="••••••••" autocomplete="current-password" />
+        </label>
+        <button type="submit" class="btn btn-primary btn-full" id="adminLoginBtn">ورود به پنل مدیریت</button>
+      </form>
+
+      <div class="alert error" id="adminAuthError" hidden></div>
+      <div class="auth-actions-row" id="adminNotAllowedActions" hidden>
+        <button type="button" class="btn btn-outline btn-full" id="adminWrongAccountSignOut">خروج از این حساب</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- داشبورد مدیریت -->
+  <div class="dashboard" id="adminDashboard" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <div class="logo-mark">ت</div>
+          <div>
+            <strong>پنل مدیریت تراز</strong>
+            <small>متصل به Supabase • <span id="currentAdminEmail"></span></small>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-outline" id="refreshOverviewBtn">به‌روزرسانی داده‌ها</button>
+          <button type="button" class="btn btn-danger-soft" id="adminSignOutBtn">خروج</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- کارت‌های آمار -->
+      <section class="kpi-grid" aria-label="آمار کلی">
+        <article class="kpi-card">
+          <span>کل کاربران</span>
+          <strong id="kpiTotalUsers">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span>کاربران فعال</span>
+          <strong class="text-green" id="kpiActiveUsers">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span>تعلیق / مسدود</span>
+          <strong class="text-red" id="kpiBlockedUsers">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span>کل تراکنش‌های ابری</span>
+          <strong id="kpiTotalTx">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span>کل کارت‌ها</span>
+          <strong id="kpiTotalCards">0</strong>
+        </article>
+        <article class="kpi-card">
+          <span>پیام‌ها / انتظار جدید</span>
+          <strong class="text-blue" id="kpiPendingWaitlist">0</strong>
+        </article>
+      </section>
+
+      <!-- تب‌ها -->
+      <nav class="tabs" aria-label="بخش‌های پنل">
+        <button type="button" class="tab-btn active" data-tab="users">مدیریت کاربران</button>
+        <button type="button" class="tab-btn" data-tab="waitlist">لیست انتظار و پیام‌ها</button>
+        <button type="button" class="tab-btn" data-tab="releases">نسخه‌ها و لینک دانلود</button>
+      </nav>
+
+      <div class="alert" id="globalNotice" hidden></div>
+
+      <!-- تب کاربران -->
+      <section class="panel" id="tab-users">
+        <div class="panel-toolbar">
+          <input type="search" id="userSearchInput" class="search-input" placeholder="جستجو بر اساس نام، ایمیل، موبایل یا شناسه..." />
+          <select id="userStatusFilter" class="select-input">
+            <option value="ALL">همه وضعیت‌ها</option>
+            <option value="ACTIVE">فعال</option>
+            <option value="SUSPENDED">تعلیق موقت</option>
+            <option value="BANNED">مسدود شده</option>
+          </select>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>کاربر</th>
+                <th>وضعیت</th>
+                <th>نقش / خانواده</th>
+                <th>فعالیت ابری</th>
+                <th>آخرین ورود</th>
+                <th>عملیات</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody">
+              <tr><td colspan="6" class="empty-cell">در حال بارگذاری...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- تب لیست انتظار و پیام‌ها -->
+      <section class="panel" id="tab-waitlist" hidden>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>نام</th>
+                <th>ایمیل / موبایل</th>
+                <th>نوع</th>
+                <th>پیام</th>
+                <th>وضعیت</th>
+                <th>تاریخ ثبت</th>
+                <th>عملیات</th>
+              </tr>
+            </thead>
+            <tbody id="waitlistTableBody">
+              <tr><td colspan="7" class="empty-cell">در حال بارگذاری...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- تب نسخه‌های اپلیکیشن -->
+      <section class="panel" id="tab-releases" hidden>
+        <div class="releases-grid" id="releasesGrid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- مودال ویرایش و مدیریت کاربر -->
+  <div class="modal-backdrop" id="userEditModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="editUserTitle">
+      <button type="button" class="modal-close" id="closeUserModal" aria-label="بستن">×</button>
+      <h2 id="editUserTitle">مدیریت کاربر</h2>
+      <p class="modal-sub" id="editUserIdentity"></p>
+
+      <form id="editUserForm" class="stack-form">
+        <input type="hidden" id="editUserId" />
+        <label class="field">
+          <span>نام نمایشی</span>
+          <input type="text" id="editDisplayName" maxlength="100" />
+        </label>
+        <div class="two-col">
+          <label class="field">
+            <span>وضعیت حساب</span>
+            <select id="editAccountStatus">
+              <option value="ACTIVE">فعال (ACTIVE)</option>
+              <option value="SUSPENDED">تعلیق موقت (SUSPENDED)</option>
+              <option value="BANNED">مسدود دائم (BANNED)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>واحد پول</span>
+            <select id="editCurrencyView">
+              <option value="TOMAN">تومان</option>
+              <option value="RIAL">ریال</option>
+            </select>
+          </label>
+        </div>
+        <label class="field" id="suspendHoursWrap" hidden>
+          <span>مدت تعلیق (ساعت)</span>
+          <input type="number" id="editBanHours" value="720" min="1" max="87600" />
+        </label>
+        <label class="field">
+          <span>یادداشت مدیر (داخلی)</span>
+          <textarea id="editAdminNote" rows="2" placeholder="علت تغییر وضعیت یا توضیحات..."></textarea>
+        </label>
+
+        <div class="modal-actions-grid">
+          <button type="submit" class="btn btn-primary" id="saveUserBtn">ذخیره تغییرات</button>
+          <button type="button" class="btn btn-outline" id="resetPasswordBtn">ساخت لینک بازیابی رمز</button>
+          <button type="button" class="btn btn-danger" id="deleteUserBtn">حذف کامل کاربر</button>
+        </div>
+
+        <div class="recovery-box" id="recoveryLinkBox" hidden>
+          <span>لینک بازیابی رمز عبور:</span>
+          <input type="text" id="recoveryLinkInput" readonly />
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="supabase.js" defer></script>
+  <script src="config.js" defer></script>
+  <script src="admin.js" defer></script>
+</body>
+</html>
