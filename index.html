@@ -21,7 +21,7 @@
       <h1>ورود مدیر سیستم</h1>
       <p>برای مشاهده، بررسی و مدیریت وضعیت کاربران تراز در سوپابیس، با حساب مدیر وارد شوید.</p>
 
-      <form id="adminLoginForm" class="stack-form">
+      <form id="adminLoginForm" class="stack-form" onsubmit="return false;">
         <label class="field">
           <span>ایمیل مدیر</span>
           <input type="email" id="adminEmail" required placeholder="admin@taraz.ir" autocomplete="email" />
@@ -163,7 +163,7 @@
       <h2 id="editUserTitle">مدیریت کاربر</h2>
       <p class="modal-sub" id="editUserIdentity"></p>
 
-      <form id="editUserForm" class="stack-form">
+      <form id="editUserForm" class="stack-form" onsubmit="return false;">
         <input type="hidden" id="editUserId" />
         <label class="field">
           <span>نام نمایشی</span>

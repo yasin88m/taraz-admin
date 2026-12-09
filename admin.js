@@ -313,30 +313,38 @@
       els.authError.hidden = false;
       return;
     }
-    const { data: { session } } = await sb.auth.getSession();
-    const user = session?.user;
-    if (!user) {
-      els.authGate.hidden = false;
-      els.dashboard.hidden = true;
+    try {
+      const { data: { session }, error: sessErr } = await sb.auth.getSession();
+      if (sessErr) throw sessErr;
+      const user = session?.user;
+      if (!user) {
+        els.authGate.hidden = false;
+        els.dashboard.hidden = true;
+        els.notAllowedActions.hidden = true;
+        return;
+      }
+
+      if (user.app_metadata?.role !== 'admin') {
+        els.authGate.hidden = false;
+        els.dashboard.hidden = true;
+        els.authError.textContent = 'این حساب دسترسی مدیریت (admin) ندارد. لطفاً با حساب مدیر وارد شوید یا نقش admin را روی این کاربر تنظیم کنید.';
+        els.authError.hidden = false;
+        els.notAllowedActions.hidden = false;
+        return;
+      }
+
+      els.authError.hidden = true;
       els.notAllowedActions.hidden = true;
-      return;
-    }
-
-    if (user.app_metadata?.role !== 'admin') {
+      els.authGate.hidden = true;
+      els.dashboard.hidden = false;
+      els.currentAdminEmail.textContent = user.email || '';
+      await loadOverview();
+    } catch (err) {
       els.authGate.hidden = false;
       els.dashboard.hidden = true;
-      els.authError.textContent = 'این حساب دسترسی مدیریت (admin) ندارد. لطفاً با حساب مدیر وارد شوید یا نقش admin را روی این کاربر تنظیم کنید.';
+      els.authError.textContent = err?.message || 'خطا در بررسی نشست کاربری.';
       els.authError.hidden = false;
-      els.notAllowedActions.hidden = false;
-      return;
     }
-
-    els.authError.hidden = true;
-    els.notAllowedActions.hidden = true;
-    els.authGate.hidden = true;
-    els.dashboard.hidden = false;
-    els.currentAdminEmail.textContent = user.email || '';
-    await loadOverview();
   }
 
   // Event listeners
