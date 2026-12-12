@@ -121,6 +121,13 @@
     return '<span class="badge badge-active">فعال</span>';
   }
 
+  function planBadge(planTier) {
+    if (String(planTier || '').toUpperCase() === 'PLUS') {
+      return '<span class="badge badge-admin">تراز پلاس</span>';
+    }
+    return '<span class="badge badge-muted">رایگان</span>';
+  }
+
   function renderUsers() {
     const query = (els.searchInput?.value || '').trim().toLowerCase();
     const filter = state.statusFilter || 'ALL';
@@ -137,7 +144,7 @@
     });
 
     if (filtered.length === 0) {
-      els.usersBody.innerHTML = '<tr><td colspan="6" class="empty-cell">کاربری با این مشخصات یافت نشد.</td></tr>';
+      els.usersBody.innerHTML = '<tr><td colspan="7" class="empty-cell">کاربری با این مشخصات یافت نشد.</td></tr>';
       return;
     }
 
@@ -150,6 +157,7 @@
           <small dir="ltr">${escapeHtml(u.email || u.phone || u.id)}</small>
         </td>
         <td>${statusBadge(u.account_status)}</td>
+        <td>${planBadge(u.plan_tier)}</td>
         <td>
           ${u.role === 'admin' ? '<span class="badge badge-admin">مدیر</span>' : '<span class="badge badge-muted">کاربر</span>'}
           ${u.family_role ? `<span class="badge badge-muted">${escapeHtml(u.family_role)}</span>` : ''}
@@ -296,6 +304,7 @@
     document.getElementById('editUserIdentity').textContent = `${user.email || user.phone || ''} • ${user.id}`;
     document.getElementById('editDisplayName').value = user.display_name || '';
     document.getElementById('editAccountStatus').value = user.account_status || 'ACTIVE';
+    document.getElementById('editPlanTier').value = String(user.plan_tier || 'FREE').toUpperCase() === 'PLUS' ? 'PLUS' : 'FREE';
     document.getElementById('editCurrencyView').value = user.currency_view || 'TOMAN';
     document.getElementById('editAdminNote').value = user.admin_note || '';
     els.suspendHoursWrap.hidden = user.account_status !== 'SUSPENDED';
@@ -335,7 +344,22 @@
     try {
       const data = await callAdminApi({ action: 'overview' });
       state.stats = data.stats || {};
-      state.users = data.users || [];
+      const rawUsers = data.users || [];
+      let profilePlans = {};
+      try {
+        const { data: profRows } = await sb.from('profiles').select('id, plan_tier');
+        if (Array.isArray(profRows)) {
+          profRows.forEach((p) => {
+            if (p && p.id) profilePlans[p.id] = String(p.plan_tier || 'FREE').toUpperCase();
+          });
+        }
+      } catch {
+        // Ignore if plan_tier migration is not yet applied
+      }
+      state.users = rawUsers.map((u) => ({
+        ...u,
+        plan_tier: profilePlans[u.id] || u.plan_tier || 'FREE',
+      }));
       state.waitlist = data.waitlist || [];
       state.releases = data.releases || [];
       state.announcements = data.announcements || [];
@@ -487,6 +511,7 @@
   els.editForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const userId = document.getElementById('editUserId').value;
+    const planTier = document.getElementById('editPlanTier').value === 'PLUS' ? 'PLUS' : 'FREE';
     const saveBtn = document.getElementById('saveUserBtn');
     if (saveBtn) saveBtn.disabled = true;
     try {
@@ -496,11 +521,20 @@
         display_name: document.getElementById('editDisplayName').value,
         account_status: document.getElementById('editAccountStatus').value,
         currency_view: document.getElementById('editCurrencyView').value,
+        plan_tier: planTier,
         admin_note: document.getElementById('editAdminNote').value,
         ban_hours: Number(document.getElementById('editBanHours').value || 720),
       });
+      // Also persist plan_tier directly to public.profiles so it takes effect even without redeploying the edge function.
+      const { error: planErr } = await sb
+        .from('profiles')
+        .update({ plan_tier: planTier, plan_updated_at: new Date().toISOString() })
+        .eq('id', userId);
+      if (planErr) {
+        console.warn('profiles.plan_tier update warning:', planErr.message);
+      }
       els.userEditModal.hidden = true;
-      showToast('اطلاعات و وضعیت کاربر ذخیره شد.', 'success');
+      showToast('اطلاعات، وضعیت و پلن کاربر ذخیره شد.', 'success');
       await loadOverview();
     } catch (err) {
       showToast(err.message, 'error');
